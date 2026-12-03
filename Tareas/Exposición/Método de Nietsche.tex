@@ -1,0 +1,974 @@
+\documentclass[11pt]{beamer}
+\usetheme{Singapore}
+
+\usepackage[utf8]{inputenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{physics}
+\usepackage{amsfonts}
+\usepackage{mathabx}
+\usepackage{sansmathaccent} 
+\pdfmapfile{+sansmathaccent.map}
+\usepackage{graphicx}
+\usepackage{lipsum}
+\usepackage{siunitx}
+\usepackage{enumitem}
+\usepackage{scrextend}
+\usepackage{float}
+\usepackage{datetime}
+\usepackage{mathtools}
+\usepackage{parskip}
+
+\newcommand{\littletaller}{\mathchoice{\vphantom{\big|}}{}{}{}}
+
+\newcommand\restr[2]{{% we make the whole thing an ordinary symbol
+  \left.\kern-\nulldelimiterspace % automatically resize the bar with \right
+  #1 % the function
+  \littletaller % pretend it's a little taller at normal size
+  \right|_{#2} % this is the delimiter
+  }}
+
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+ \newcommand{\R}{\mathbb{R}}
+
+\newdate{date}{6}{06}{2023}
+
+\author{Mauro Rafael Félix Castañeda}
+\title{Nitsche’s Boundary Penalty
+Method}
+\setbeamercovered{transparent} 
+%\setbeamertemplate{navigation symbols}{} 
+\logo{\includegraphics[scale=0.028]{unamlogo.png}} 
+\institute{Universidad Nacional Autónoma de México} 
+\subject{Theory and Practice of Finite Elements} 
+\date{\displaydate{date}}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\end{frame}
+
+\begin{frame}
+\tableofcontents
+\end{frame}
+
+\section{Preliminaries}
+
+\subsection{Notation} 
+
+\begin{frame}{Notation}
+Throughout this presentation, let $D$ be a Lipschitz domain in $\R^d$. We assume for simplicity that $D$ is a polyhedron. Consider also $\mathcal{H} \subset (0,\infty)$ countable, for which $0$ is the only accumulation point; and $(\mathcal{T}_h)_{h \in \mathcal{H}}$, a sequence of shape-regular affine meshes of $D$. \par
+
+Consider $h \in \mathcal{H}$; let $\mathcal{F}_K$ be the collection of the faces of a mesh cell $K \in \mathcal{T}_h$, and, $\forall F\in \mathcal{F}_{h}^{\partial}$, let us denote by $K_F$ the unique mesh cell having $F$ as a face, i.e., $F = \partial K_F \cap \partial D$.
+
+\end{frame}
+
+\begin{frame}
+Let $\mathcal{T}_{h}^{\partial D}$ be the collection of the mesh cells having at least one boundary face, i.e.
+\begin{align*}
+	\mathcal{T}_{h}^{\partial D} := \bigcup_{F\in \mathcal{F}_{h}^{\partial}} \{ K_F \}
+\end{align*}
+and observe that this set is not the same as the larger set $\mathcal{T}_{h}^{\partial}$, which is the collection of the mesh cells touching the boundary. \par
+
+For all $K \in \mathcal{T}_h$, we introduce the notation $\check{\mathcal{T}}_K$ as the collection of the cells sharing the same degrees of freedom with $K$; and 
+\begin{align*}
+D_K := \text{int} \left( \bigcup_{K' \in \check{\mathcal{T}}_K} K' \right)
+\end{align*}
+which is the set of points composing the cells from the set $\check{\mathcal{T}}_K$.
+\end{frame}
+
+\subsection{Definitions} 
+
+
+\begin{frame}{Definitions}
+
+\begin{definition}[Broken Sobolev Space]
+Let $p \in [1,\infty], s>0$ be a positive real number and $\mathcal{S}_h \subseteq \mathcal{T}_{h}$. The space defined by 
+\begin{align*}
+W^{s,p} ( \mathcal{S}_h, \R^q ) := \{ v \in L^p (D, \R^d) : \restr{v}{K} \in W^{s,p} ( K, \R^q ), \forall K \in \mathcal{S}_h \},
+\end{align*}
+is called a \textit{broken Sobolev space}. This space is equipped with the norm and seminorm:
+\begin{align*}
+\norm{v}^{p}_{W^{s,p} ( \mathcal{S}_h, \R^q )} :&= \sum_{K \in \mathcal{S}_h} \norm{v}^{p}_{W^{s,p} ( K, \R^q )} \\
+\abs{v}^{p}_{W^{s,p} ( \mathcal{S}_h, \R^q )} :&= \sum_{K \in \mathcal{S}_h} \abs{v}^{p}_{W^{s,p} ( K, \R^q )}
+\end{align*}
+When $q=1$, we write $W^{s,p}(\mathcal{S}_h):= W^{s,p} ( \mathcal{S}_h, \R )$.
+\end{definition}
+
+\end{frame}
+
+\begin{frame}
+Let $V$, $W$ be complex Banach spaces. Suppose that $a$ is a bounded sesquilinear form in $V \times W$ and $l$ a bounded antilinear form in $W$. We consider the following model problem:
+\begin{align}\label{Prob 1}
+\begin{cases}
+	\text{Find } u \in V \text{ such that} \\
+	a(u, w) = l(w), \quad \forall w \in W.
+\end{cases}
+\end{align}
+
+And now consider the discrete version, by letting $V_h$ and $W_h$ be finite-dimensional Banach spaces such that $dim(V_h) = dim(W_h)$. Let $a_h$ be a bounded sesquilinear form on $V_h \times W_h$ and $l_h$ a bounded antilinear form on $W_h$. Consider the following discrete problem:
+\begin{align}\label{Prob disc 1}
+\begin{cases}
+	\text{Find } u_h \in V_h \text{ such that} \\
+	a_h(u_h, w_h) = l_h(w_h), \quad \forall w_h \in W_h.
+\end{cases}
+\end{align}
+\end{frame}
+
+
+\begin{frame}
+\begin{definition}[Stability]
+We say that the approximation \eqref{Prob disc 1} is \textit{stable} if $\alpha_h \in \R$ is such that
+\begin{align}\label{stable}
+	\inf_{v_h \in V_h} \sup_{w_h \in W_h} \frac{\abs{a_h(v_h,w_h)}}{\norm{v_h}_{V_h} \norm{w_h}_{W_h}} =: \alpha_h > 0
+\end{align} 
+\end{definition}
+
+\begin{definition}[Coercivity]
+$a_h$ is \textit{Coercive} iff there is a real number $\alpha (h) > 0$ and a complex number $\xi$, with $\abs{\xi} = 1$, such that
+\begin{align}\label{coercive}
+	\text{Re} \left[ \xi a_h(v_h,v_h) \right] \geqslant \alpha (h) \norm{v_h}_{V_h}^{2}, \quad \forall v_h \in V_h;
+\end{align}
+\end{definition}
+
+\begin{remark}
+If $a_h$ is coercive, it can be shown that $a_h$ also satisfies the stability property.
+\end{remark}
+\end{frame}
+
+\begin{frame}
+\begin{definition}[Consistency/boundedness]
+Suppose $\exists V$ an infinite-dimensional Banach space such that $V_s, V_h \subseteq V$ are Banach subspaces. Let $\delta_h : V_h \rightarrow W_h^{*}$ be defined by setting 
+\begin{align*}
+\langle \delta_h(v_h), w_h \rangle_{W_h^{*}, V_h} := l_h(w_h) - a_h(v_h, w_h).
+\end{align*}
+Then the quantity $\norm{\delta_h (v_h)}_{W_h^{*}}$ is called the \textit{consistency error} for the discrete trial function $v_h \in V_h$. \par 
+
+We say that \eqref{Prob disc 1} has the \textit{consistency/boundedness} property if the space $V(h) := V_s + V_h \subseteq V$ can be equipped with a norm $\norm{\cdot}_{V(h)}: V_h \rightarrow [0,\infty)$ such that $\exists \omega(h) \in \R$, uniform with respect to $u \in V_s$, for which, for all $v_h \in V_h$ and all $h \in \mathcal{H}$
+\begin{align}\label{con/bound}
+	\norm{\delta_h (v_h)}_{W_h^{*}} \leqslant \omega(h) \norm{u-v_h}_{V(h)};
+\end{align}
+holds true.
+
+\end{definition}
+\end{frame}
+
+\subsection{Useful Results}
+
+\begin{frame}{Useful Results}
+
+\begin{lemma}[Quadratic Inequality]
+If $\beta,\varpi_0 \geqslant 0$, then for all real numbers $x,y$; the following inequality holds:
+\begin{align*}
+x^2 - 2\beta xy +\varpi_0  y^2 \geqslant \frac{\varpi_0  - \beta^2}{1+\varpi_0}(x^2+y^2)
+\end{align*}
+\end{lemma}
+
+\textbf{Proof}: Consider $\beta,\varpi_0  \geqslant 0$; define $\mathbf{W} \in M_2(\R)$ as
+\begin{align*}
+\mathbf{W}:= \begin{bmatrix}
+\frac{1+\beta^2}{1+\varpi_0 } & -\beta \\
+-\beta & \frac{\varpi_0 ^2 + \beta^2}{1+\varpi_0}
+\end{bmatrix}
+\end{align*}
+and note that $\mathbf{W}$ is symmetric. Now observe that $\text{Tr}(\mathbf{W}) \geqslant 0$, and that 
+\begin{align*}
+\text{det}(\mathbf{W}) = \frac{(1+\beta^2)(\varpi_0^2 + \beta^2)}{(1+\varpi)^2} - \beta^2.
+\end{align*}
+\end{frame}
+
+\begin{frame}
+We'll prove that $\text{det}(\mathbf{W}) \geqslant 0$. B.W.O.C., assume $\text{det}(\mathbf{W}) < 0$; which is equivalent to $\varpi_0^2 + \beta^4 < 2\varpi\beta^2$ and to $(\varpi - \beta^2)^2 < 0$. The desired contradiction. \par 
+
+Now, by the Spectral Theorem, $\mathbf{W}$ is diagonalizable, and its eigenvalues are real numbers. If $\{ \lambda_1, \lambda_2 \}$ is its spectrum, we have that $\text{det}(\mathbf{W}) = \lambda_1 \lambda_2 \geqslant 0$ and $\text{Tr}(\mathbf{W}) = \lambda_1 + \lambda_2 \geqslant 0$. Thus, both eigenvalues are non-negative; for, if that's not the case and one of them is, then either $\text{det}(\mathbf{W}) < 0$ or $\text{Tr}(\mathbf{W}) < 0$, depending whether the other one is positive, or not.
+\end{frame}
+
+\begin{frame}
+Hence $\lambda_1, \lambda_2 \geqslant 0$ and $\mathbf{W}$ is positive semi-definite. \par 
+
+Next, define $Q: \R^2 \rightarrow \R$ as
+\begin{align*}
+Q(x,y) := (x^2 - 2\beta xy +\varpi_0  y^2) - \frac{\varpi_0  - \beta^2}{1+\varpi_0 }(x^2+y^2), \ \forall (x,y) \in \R^2
+\end{align*}
+and notice that
+\begin{align*}
+Q(x,y) = \frac{1+\beta^2}{1+\varpi_0 } x^2 -2\beta xy + \frac{\varpi_0 ^2 + \beta^2}{1+\varpi_0} y^2 = \mathbf{x}^T \mathbf{W} \mathbf{x}
+\end{align*}
+
+Since $\mathbf{W}$ is positive semi-definite, $Q$ is a positive semi-definite quadratic form in $\R^2$. Therefore $Q(x,y) \geqslant 0, \ \forall (x,y)\in \R^2$. \qed
+\end{frame}
+
+\begin{frame}
+
+\begin{theorem}[Trace]
+Let $p \in [1, \infty)$. Let $s>\frac{1}{p}$ if $p>1$, or $s \geqslant 1$ if $p=1$. There is a bounded linear map $\gamma^g : W^{s,p}(D) \rightarrow L^p(\partial D)$ such that:
+\begin{itemize}
+	\item[i)] $\gamma^g(v) = \restr{v}{\partial D}$ whenever $v$ is smooth; e.g., $v \in \mathcal{C}^{0}\left( \bar{D} \right)$,
+	\item[ii)] $\text{Ker}\left( \gamma^g \right) = W^{s,p}_{0}(D)$,
+	\item[iii)] if $s=1$ and $p=1$, or if $s \in\left( \frac{1}{2},\frac{3}{2} \right)$ and $p=2$, or if $s \in ( \frac{1}{p}, 1 ]$ and $p \notin \{ 1,2 \}$; then $\gamma^g \in \mathcal{L} \left( W^{s,p}(D), W^{s-\frac{1}{p},p}(\partial D) \right)$ is bounded and surjective; i.e., $\exists C_{\gamma^g} \geqslant 0$ such that, $\forall g \in W^{s-\frac{1}{p},p}(\partial D)$, one can find $u_g \in W^{s,p}(D)$, called a \textit{lifting} of $g$ with the property that:
+	\begin{align*}
+		\gamma^g(u_g) = g, \text{  and  } \norm{u_g}_{W^{s,p}(D)} \leqslant C_{\gamma^g} l_{D}^{\frac{1}{p}}\norm{g}_{W^{s-\frac{1}{p},p}(\partial D)},
+	\end{align*}
+where $l_{D}$ is a characteristic length of $D$.
+\end{itemize}
+
+\end{theorem}
+
+\end{frame}
+
+\begin{frame}
+Consider the reference finite element $(\hat{K}, \hat{P}, \hat{\Sigma})$.
+
+\begin{lemma}[Discrete trace inequality]
+Assume that $\hat{P} \subset L^{\infty} (\hat{K}, \R^q)$. There is $c_{\text{dt}} \geqslant 0$ such that the following holds true:
+\begin{align*}
+	\norm{v}_{L^p(F, \R^q)} \leqslant c_{\text{dt}} h_{K}^{d\left( \frac{1}{p} - \frac{1}{r} \right) - \frac{1}{p}} \norm{v}_{L^r(K, \R^q)};
+\end{align*}
+for all $p,r \in [1,\infty]$, all $v \in P_K$, all $K \in \mathcal{T}_h$, all $F \in \mathcal{F}_K$, and all $h \in \mathcal{H}$.
+\end{lemma}
+
+\begin{lemma}[Discrete trace inequality in simpleces]
+Let $K$ be a simplex in $\R^d$ and let $F \in \mathcal{F}_K$. The following holds true for all $p \in P_k^d(\R)$:
+\begin{align*}
+\norm{p}_{L^2(F)} \leqslant \left[ \frac{(k+1)(k+d)}{d}\right]^{\frac{1}{2}}\abs{F}^{\frac{1}{2}}\abs{K}^{-\frac{1}{2}}\norm{p}_{L^2(K)}.
+\end{align*}
+\end{lemma}
+
+\end{frame}
+
+\begin{frame}
+\begin{lemma}[Discrete Lax-Milgram]
+Assume that $W_h=V_h$ in \eqref{Prob disc 1}. If $a_h$ is coercive on $V_h$, then \eqref{Prob disc 1} is well-posed; with the a priori estimate
+\begin{align*}
+\norm{u_h}_{V_h} \leqslant \frac{1}{\alpha(h)}\norm{l_h}_{V^{*}_{h}}.
+\end{align*}
+\end{lemma}
+
+\begin{theorem}[Lipschitz domain]
+There is $s_0 \in (0,\frac{1}{2})$ such that the weak solution to the Dirichlet problem for the Poisson equation in D with $f\in L^2(D)$ and $g\in H^{\frac{1}{2} + s}(\partial D)$ is in $H^{1 + s}(D)$, for all $s\in [0,s_0]$.
+\end{theorem}
+\end{frame}
+
+\begin{frame}
+\begin{lemma}[Quasi-optimal error estimate]
+Assume that approximation \eqref{Prob disc 1} has both the stability and consistency/boundedness properties, i.e., \eqref{stable} holds, and, for $u \in V_s$, \eqref{con/bound} also holds. If $\exists c_{\#} \geqslant 0$, uniform w.r.t. $h \in \mathcal{H}$, such that 
+\begin{align*}
+\norm{v_h}_{V(h)} \leqslant c_{\#} \norm{v_h}_{V_h}, \quad \forall v_h \in V_h;
+\end{align*}
+then 
+\begin{align*}
+\norm{u-u_h}_{V(h)} \leqslant \left( 1 + c_{\#} \frac{\omega(h)}{\alpha_h} \right) \inf_{v_h \in V_h} \norm{u-v_h}_{V(h)}.
+\end{align*}
+\end{lemma}
+\end{frame}
+
+\begin{frame}
+\begin{theorem}[Local approximation]
+Let $r\in [0, k+1]$. Let $p \in [1, \infty)$ if $r \notin \mathbb{N}$, or $p \in [1, \infty]$ if $r \in \mathbb{N}$.
+\begin{itemize}
+	\item[i)] Assume $rp>1$ and $p>1$, or $r\geqslant 1$ and $p=1$. There is $c \geqslant 0$ such that, for every integer $m \in \{ 0 \text{:} \lfloor r \rfloor  \}$, all $v \in W^{r,p}\left( D_K, \R^q \right)$, all $K \in \mathcal{T}_h$, and all $h \in \mathcal{H}$,
+	\begin{align*}
+	\abs{v - \mathcal{I}_{h}^{\text{av}}(v)}_{W^{m,p}\left( K, \R^q \right)} \leqslant c_{\text{la}} h_{K}^{r-m} \abs{v}_{W^{r,p}\left( \check{\mathcal{T}}_K, \R^q \right)}.
+	\end{align*}
+	\item[ii)] Assume $rp \leqslant 1$ and $p>1$, or $r < 1$ and $p=1$. There is $c \geqslant 0$ uniform w.r.t. $r$ and $p$, such that, for all $v \in W^{r,p}\left( D_K, \R^q \right)$, all $K \in \mathcal{T}_h$, and all $h \in \mathcal{H}$,
+	\begin{align*}
+	\norm{v - \mathcal{I}_{h}^{\text{av}}(v)}_{L^{p}\left( K, \R^q \right)} \leqslant c_{\text{la}} h_{K}^{r} \abs{v}_{W^{r,p}\left( D_K, \R^q \right)}.
+	\end{align*}
+\end{itemize}
+
+Where $\mathcal{I}_{h}^{\text{av}} : L^1(D, \R^q) \rightarrow P_k(\mathcal{T}_h, \R^q)$ is the \textit{Quasi-interpolation operator} and $P_k(\mathcal{T}_h, \R^q)$ is a conforming finite element approximation space.
+\end{theorem}
+\end{frame}
+
+\begin{frame}
+\begin{theorem}[Approximation on faces]
+Let $p \in [1,\infty)$.
+\begin{itemize}
+	\item[i)] Suppose $r \in (\frac{1}{p}, k+1]$ if $p>1$, or $r\in [1,k+1]$ if $p=1$. Then, for all $v \in W^{r,p}\left( D_K, \R^q \right)$, all $ K\in \mathcal{T}_h$, all $F \in \mathcal{F}_K$, and all $h \in \mathcal{H}$; $\exists c \geqslant 0$ such that
+	\begin{align*}
+	\norm{v - \mathcal{I}_{h}^{\text{av}}(v)}_{L^p(F)} \leqslant c_{\text{fa}} h_{K}^{r-\frac{1}{p}} \abs{v}_{W^{r,p}(\check{\mathcal{T}}_K)}.
+	\end{align*}
+	\item[ii)] Assume $k \geqslant 1$. Suppose further that $r \in (\frac{1}{p}, k]$ if $p>1$, or $r\in [1,k]$ if $p=1$. Then, for all $v \in W^{r,p}\left( D_K, \R^q \right)$, all $ K\in \mathcal{T}_h$, all $F \in \mathcal{F}_K$, and all $h \in \mathcal{H}$; $\exists c \geqslant 0$ such that
+	\begin{align*}
+	\norm{\nabla \left[ v - \mathcal{I}_{h}^{\text{av}}(v) \right]}_{L^p(F)^d} \leqslant c_{\text{fa}} h_{K}^{r-\frac{1}{p}} \abs{v}_{W^{1+r,p}(\check{\mathcal{T}}_K)}.
+	\end{align*}
+\end{itemize}
+\end{theorem}
+\end{frame}
+
+\section{Motivation}
+
+\begin{frame}{Motivation}
+Given the functions $f \in L^2(D)$ and $g \in L^2(\partial D)$, we look for a function $u: D \rightarrow \R$ that solves the following problem 
+\begin{align}\label{Problema puntual}
+\begin{cases}
+	- \Delta u = f \text{  in } D, \\
+	u = g \text{  on } \partial D
+\end{cases}
+\end{align}
+
+Proceeding informally, e.g., assuming $u \in H^2(D)$, we multiply the differential equation in \eqref{Problema puntual} by a test function $w \in H^1(D)$, and integrate over $D$ to obtain
+\begin{align*}
+\int_{D} \ (- \Delta u)w \ dD = \int_{D} \ fw \ dD
+\end{align*}
+
+Integrating by parts the left-hand side leads to 
+\begin{align}\label{int by parts}
+a(u,v) - \int_{\partial D} \ w \left( \mathbf{\eta} \cdot \nabla u  \right)\ d\sigma = l(w) 
+\end{align}
+\end{frame}
+
+\begin{frame}
+Where $\eta$ is the outward-pointing unit normal vector to D, and we've defined the bilinear form $a: H^1(D) \times H^1(D) \rightarrow \R$ and and the linear form $l: H^1(D) \rightarrow \R$ as follows:
+\begin{align*}
+a(v,w) := \int_{D} \ \nabla v \cdot \nabla w \ dD, \quad \forall (v,w) \in H^1(D) \times H^1(D); \\
+l(v) := \int_{D} \ fv \ dD, \quad \forall w \in  H^1(D). 
+\end{align*}
+
+By the Trace theorem, it is better to consider $g \in H^{\frac{1}{2}}(\partial D)$, since the map $\gamma^g \in \mathcal{L}\left( H^1(D), H^{\frac{1}{2}}(\partial D) \right)$ is bounded and surjective; and we can rephrase the boundary condition of \eqref{Problema puntual} as
+\begin{align*}
+\gamma^g(u) = g
+\end{align*} 
+\end{frame}
+
+\begin{frame}
+Considering a lifting $u_g \in H^1(D)$ of $g$, we can set $u_0 := u - u_g$, to obtain that $u_0 \in \text{Ker}(\gamma^g) = H^1_0(D)$. This leads to the following weak formulation:
+\begin{align}\label{prob cont}
+\begin{cases}
+	\text{Find } u \in H^1(D) \text{ such that } u_0 := u - u_g \in V := H^1_0(D) \text{ satisfies:} \\
+	a(u_0,w) = l(w) - a(u_g,w), \quad \forall w \in V
+\end{cases}
+\end{align}
+Where we've enforced the boundary condition strongly by using the space $H^1_0(D)$ for both the trial and test spaces, hence the absence of the boundary integral from the weak formulation. \par 
+
+This problem is well-posed in $H^1_0(D)$ owning to the Lax-Milgram lemma and the Poincaré-Steklov inequiality in $H^1_0(D)$. Then the unique solution to \eqref{Problema puntual} is $u:= u_0+ u_g$.
+\end{frame}
+
+\begin{frame}
+In this presentation, we take a different approach to construct an approximation of the solution. Instead of enforcing the Dirichlet boundary condition strongly, we are going to construct an $H^1$-conforming discretization of \eqref{Problema puntual} that enforces this condition naturally. This means that we no longer require that the discrete test functions vanish at the boundary \par
+
+The discrete counterpart of the bilinear form $a$ must be then modified accordingly. To motivate this, and preceding informally as before by testing the differential equation from \eqref{Problema puntual} with a function $w$ which we do not require to vanish at the boundary, we get \eqref{int by parts}.
+\end{frame}
+
+\begin{frame}
+The idea of Nitsche is to modify \eqref{int by parts} by adding a term proportional to $\int_{\partial D} \ uw \ d\sigma$ on both sides of the identity. This leads to:
+\begin{small}
+\begin{align}\label{modif}
+a(u,v) - \int_{\partial D} w \left( \mathbf{\eta} \cdot \nabla u  \right)d\sigma + \varpi \int_{\partial D} uw \ d\sigma = l(w) + \varpi \int_{\partial D} gw d\sigma, \ \forall w
+\end{align}
+\end{small}
+where the boundary value of $u$ has been replaced by $g$ in the boundary integral on the right-hand side. The yet unspecified parameter $\varpi$ is assumed to be positive.
+\end{frame}
+
+\begin{frame}
+Proceeding heuristically, if $u$ satisfies \eqref{modif}, then 
+\begin{small}
+\begin{align*}
+\abs{\int_{\partial D} (u-g)w d\sigma} \leqslant \frac{1}{\varpi} \left[ \abs{a(u,w)} + \abs{l(w)} + \abs{\int_{\partial D} w \left( \mathbf{\eta} \cdot \nabla u  \right) d\sigma} \right], \ \forall w
+\end{align*}
+\end{small}
+
+So, if everything on the right-hand side of the last equation is bounded and $\varpi$ is large, one expects $u$ to be close to $g$ at the boundary. For this reason, $\varpi$ is called the \textit{penalty parameter}.
+\end{frame}
+
+\begin{frame}
+The above ideas lead to an approximation method employing discrete trial and test spaces composed of functions that are not required to vanish a the boundary. Let $P_k^g(\mathcal{T}_h)$ be the $H^1$-conforming finite element space of degree $k \geqslant 1$ based on $\mathcal{T}_h$. We consider the following discrete problem:
+\begin{align}\label{Prob disc}
+	\begin{cases}
+		\text{Find } u_h \in V_h := P_k^g(\mathcal{T}_h) \text{ such that} \\
+		a_h(u_h,w_h) = l_h(w_h), \quad w_h \in V_h.
+	\end{cases}
+\end{align}
+
+Where the discrete forms $a_h$, $l_h$ are inspired from \eqref{modif}. For $(v_h,w_h) \in V_h \times V_h$, we've defined:
+\begin{small}
+\begin{align*}
+a_h(v_h,w_h) :&= a(v_h,w_h) - \int_{\partial D}  \left( \mathbf{\eta} \cdot \nabla v_h  \right) w_h d\sigma + \sum_{F\in\mathcal{F}_{h}^{\partial}} \varpi(h_F) \int_F v_h w_h d\sigma_F, \\
+l_h(w_h) :&= l(w_h) + \sum_{F\in\mathcal{F}_{h}^{\partial}} \varpi(h_F) \int_F g w_h d\sigma_F.
+\end{align*}
+\end{small}
+\end{frame}
+
+\begin{frame}
+The second term in the definition of $a_h$ is called the \textit{consistency term} (because this term plays a key role when estimating the consistency error), and the third one is called the \textit{penalty term}. \par 
+
+The penalty parameter $\varpi(h_F) > 0$, yet to be defined, depends on the diameter of the face $F$ (or a uniformly equivalent local length scale). The stability analysis will reveal that $\varpi(h_F) \propto h_F^{-1}$. \par 
+
+The approximation setting associated with Nitsche's boundary penalty method is a nonconforming standard Galerkin approximation, i.e., $V_h = W_h$ and $V_h \not\subset V$, since functions in $V_h$ may not vanish at the boundary, whereas functions in $V$ do.
+\end{frame}
+
+\section{Stability and well-posedness}
+
+\begin{frame}{Stability and well-posedness}
+The main objective of this section is to prove that the discrete bilinear form $a_h$ is coercive on $V_h$ if the penalty parameter is large enough. This is done by showing that the consistency term can be appropriately bounded. \par 
+
+Let $n_{\partial}(h)$ denote the maximum number of boundary faces that a mesh cell in $\mathcal{T}_h^{\partial D}$ can have, i.e.,
+\begin{align*}
+n_{\partial}(h) := \max_{K \in \mathcal{T}_h^{\partial D}} \text{card}\left( \mathcal{F}_K \cap \mathcal{F}_h^{\partial} \right).
+\end{align*}
+
+\begin{remark}
+$n_{\partial}(h) \leqslant d$ for simplicial meshes. 
+\end{remark}
+
+\end{frame}
+
+\begin{frame}
+\begin{lemma}
+If $h \in \mathcal{H}$ and $F \in \mathcal{F}_h^{\partial}$, then
+\begin{align}\label{bound deriv normal}
+\norm{\mathbf{\eta} \cdot \nabla v_h}_{L^2(F)} \leqslant \norm{\nabla v_h}_{L^2(F)^d}, \quad \forall v_h \in V_h.
+\end{align}
+\end{lemma}
+
+\begin{proof}
+Observe that, by the Cauchy-Schwarz inequality:
+\begin{align*}
+\norm{\mathbf{\eta} \cdot \nabla v_h}_{L^2(F)}^2 &= \int_F \abs{\mathbf{\eta} \cdot \nabla v_h}^2 \ d\sigma_F \leqslant \int_F \abs{\mathbf{\eta}}^2 \abs{\nabla v_h}^2 \ d\sigma_F \\
+&= \int_F \abs{\nabla v_h}^2 \ d\sigma_F = \norm{\nabla v_h}_{L^2(F)^d}^2.
+\end{align*}
+\end{proof}
+\end{frame}
+
+\begin{frame}
+\begin{corollary}[Discrete trace inequality for the normal derivative]
+If $h \in \mathcal{H}$ and $F \in \mathcal{F}_h^{\partial}$, then $\exists c_{\text{dt}} \geqslant 0$ such that 
+\begin{align*}
+\norm{\mathbf{\eta} \cdot \nabla v_h}_{L^2(F)} \leqslant c_{\text{dt}} h_F^{-\frac{1}{2}} \norm{\nabla v_h}_{L^2(K_F)^d}, \quad \forall v_h \in V_h.
+\end{align*}
+\end{corollary}
+
+\begin{proof}
+Let $v_h \in V_h$; by the last lemma we have $\norm{\mathbf{\eta} \cdot \nabla v_h}_{L^2(F)} \leqslant \norm{\nabla v_h}_{L^2(F)^d}$. \par 
+
+Observe that, by the nature of $V_h$, the hypotheses of the discrete trace inequality lemma are fulfilled; hence, identifying $p=r=2$ and $q=d$, we get that $\exists c_{\text{dt}} \geqslant 0$ such that $\norm{\nabla v_h}_{L^2(F)^d} \leqslant c_{\text{dt}} h_{K_F}^{-1/2}\norm{\nabla v_h}_{L^2(K_F)^d}$. \par 
+
+But, by the regularity of the mesh $h_F \leqslant h_{K_F}$. Getting thus the desired result.
+\end{proof}
+\end{frame}
+
+\begin{frame}
+\begin{lemma}[Bound on consistency term]
+	If $v_h \in V_h$, then $\exists c_{\text{dt}} \geqslant 0$ such that
+	\begin{small}
+	\begin{align*}
+	\abs{\int_{\partial D} \left( \mathbf{\eta} \cdot \nabla v_h \right)v_h d\sigma} \leqslant n_{\partial}(h)^{\frac{1}{2}} c_{\text{dt}} \left( \sum_{K \in \mathcal{T}_h^{\partial D}} \norm{\nabla v_h}_{L^2(K)^d}^2 \right)^{\frac{1}{2}} \left( \sum_{F \in \mathcal{F}_h^{\partial}} \frac{1}{h_F} \norm{v_h}_{L^2(F)}^2 \right)^{\frac{1}{2}}
+	\end{align*}
+	\end{small}
+\end{lemma}
+\end{frame}
+
+\begin{frame}
+\textbf{Proof}: \par
+
+Define the function $H: \partial D \rightarrow (0,\infty)$, such that, for $F \in \mathcal{F}_h^{\partial}$, $H(\mathbf{y}):= h_F^{\frac{1}{2}}$ if $\mathbf{y} \in F$, and $H(\mathbf{y}):= 1$ otherwise. It is evident that
+\begin{small}
+\begin{align*}
+\int_{\partial D} v_h \left( \mathbf{\eta} \cdot \nabla v_h  \right)d\sigma &= \sum_{F \in \mathcal{F}_h^{\partial}} \int_{F} \left( \frac{1}{h_F^{\frac{1}{2}}} v_h \right) \left(h_F^{\frac{1}{2}} \mathbf{\eta} \cdot \nabla v_h  \right)d\sigma_F \\
+&= \left( \frac{v_h}{H}, H \mathbf{\eta} \cdot \nabla v_h \right)_{L^2(\partial D)}
+\end{align*}
+\end{small}
+
+Hence, by the Cauchy-Schwarz inequality
+\begin{small}
+\begin{align*}
+\abs{\int_{\partial D} v_h \left( \mathbf{\eta} \cdot \nabla v_h  \right)d\sigma}^2 \leqslant \left( \sum_{F \in \mathcal{F}_h^{\partial}} h_F \norm{ \mathbf{\eta} \cdot \nabla v_h }_{L^2(F)}^2 \right)
+\left( \sum_{F \in \mathcal{F}_h^{\partial}} \frac{1}{h_F}\norm{v_h}_{L^2(F)}^2 \right)
+\end{align*}
+\end{small}
+\end{frame}
+
+\begin{frame}
+By the last lemma
+\begin{small}
+\begin{align*}
+\abs{\int_{\partial D} v_h \left( \mathbf{\eta} \cdot \nabla v_h  \right)d\sigma}^2 \leqslant \left( \sum_{F \in \mathcal{F}_h^{\partial}} c_{\text{dt}}^2 \norm{\nabla v_h}_{L^2(K_F)^d}^2 \right)
+\left( \sum_{F \in \mathcal{F}_h^{\partial}} \frac{1}{h_F}\norm{v_h}_{L^2(F)}^2 \right) \\
+= c_{\text{dt}}^2 \left[\sum_{K \in \mathcal{T}_h^{\partial D}} \text{card}\left( \mathcal{F}_K \cap \mathcal{F}_h^{\partial} \right) \norm{\nabla v_h}_{L^2(K_F)^d}^2 \right]
+\left( \sum_{F \in \mathcal{F}_h^{\partial}} \frac{1}{h_F}\norm{v_h}_{L^2(F)}^2 \right) \\
+\leqslant c_{\text{dt}}^2 n_{\partial}(h)\left(\sum_{K \in \mathcal{T}_h^{\partial D}}\norm{\nabla v_h}_{L^2(K_F)^d}^2 \right)
+\left( \sum_{F \in \mathcal{F}_h^{\partial}} \frac{1}{h_F}\norm{v_h}_{L^2(F)}^2 \right)
+\end{align*}
+\end{small}
+\qed
+\end{frame}
+
+\begin{frame}
+We equip the space $V_h$ with the following norm
+\begin{align}\label{Norm V_h}
+\norm{v_h}^2_{V_h} := \norm{\nabla v_h}^2_{L^2(D)^d} + \abs{v_h}^2_{\partial}
+\end{align}
+where
+\begin{align}\label{Seminorm V_h}
+\abs{v_h}^2_{\partial} := \sum_{F \in \mathcal{F}_h^{\partial}} \frac{1}{h_F}\norm{v_h}^2_{L^2(F)}.
+\end{align}
+
+Note that $\norm{v_h}_{V_h} = 0$ implies that $v_h$ is constant on $D$ and vanishes on $\partial D$, so that $v_h = 0$. Hence $\norm{\cdot}_{V_h}$ is a norm on $V_h$. Note also that the two terms composing the norm $\norm{\cdot}_{V_h}$ are dimensionally
+consistent.
+\end{frame}
+
+\subsection{Coercivity and well-posedness}
+
+\begin{frame}{Coercivity and well-posedness}
+
+\begin{lemma}[Coercivity, well-posedness]
+Assume that, the penalty parameter $\varpi(h_F)$ is defined such that
+\begin{align*}
+\varpi(h_F) := \varpi_0 \frac{1}{h_F}, \quad \forall F \in \mathcal{F}_h^{\partial},
+\end{align*}
+with $\varpi_0 > \frac{1}{4} n_{\partial}(h) c_{\text{dt}}^2$. Then
+\begin{itemize}
+	\item[(i)] The following coercivity property holds true:
+		\begin{align*}
+			a_h(v_h,v_h) \geqslant \alpha(h) \norm{v_h}_{V_h}^2, \quad, \forall v_h \in V_h,
+		\end{align*}
+		having $\alpha(h) := \frac{\varpi_0 - \frac{1}{4} n_{\partial}(h)c_{\text{dt}}^2}{1+\varpi_0}>0$;
+		\item[(ii)] The discrete problem \eqref{Prob disc} is well-posed.
+\end{itemize}
+\end{lemma}
+\end{frame}
+
+\begin{frame}
+\textbf{Proof}: \par
+
+Obvserve that 
+\begin{small}
+\begin{align*}
+a_h(u_h, w_h) = (\nabla u_h, \nabla w_h)_{L^2(D)^d} - (\eta \cdot \nabla u_h, w_h)_{L^2(\partial D)} + \sum_{F \in \mathcal{F}_h^{\partial}} \frac{\varpi_0}{h_F} (u_h, w_h)_{L^2(F)}, \\
+\forall (u_h, w_h) \in V_h \times V_h;
+\end{align*}
+\end{small}
+
+and that
+\begin{small}
+\begin{align*}
+\norm{\nabla w_h}_{L^2(D)^d}^2 = \sum_{K \in \mathcal{T}_h - \mathcal{T}_h^{\partial D}} \norm{\nabla w_h}_{L^2(K)^d}^2 + \sum_{K \in \mathcal{T}_h^{\partial D}} \norm{\nabla w_h}_{L^2(K)^d}^2, \quad \forall w_h \in V_h
+\end{align*}
+\end{small}
+
+Hence, for $v_h \in V_h$:
+\begin{small}
+\begin{align*}
+a_h(v_h,v_h) = \norm{\nabla v_h}_{L^2(D)^d}^2 - (\eta \cdot \nabla v_h, v_h)_{L^2(\partial D)} + \varpi_0 \abs{v_h}^2_{\partial} \\
+= \sum_{K \in \mathcal{T}_h - \mathcal{T}_h^{\partial D}} \norm{\nabla v_h}_{L^2(K)^d}^2 + \sum_{K \in \mathcal{T}_h^{\partial D}} \norm{\nabla v_h}_{L^2(K)^d}^2 - (\eta \cdot \nabla v_h, v_h)_{L^2(\partial D)} + \varpi_0 \abs{v_h}^2_{\partial}.
+\end{align*}
+\end{small}
+
+\end{frame}
+
+\begin{frame}
+By the last lemma
+\begin{small}
+\begin{align*}
+(\eta \cdot \nabla v_h, v_h)_{L^2(\partial D)} &\leqslant \abs{(\eta \cdot \nabla v_h, v_h)_{L^2(\partial D)}} \\
+&\leqslant n_{\partial}(h)^{\frac{1}{2}} c_{\text{dt}} \abs{v_h}_{\partial}\left( \sum_{K \in \mathcal{T}_h^{\partial D}} \norm{\nabla v_h}_{L^2(K)^d}^2 \right)^{\frac{1}{2}}.
+\end{align*}
+\end{small}
+
+Therefore, by setting $y:=\abs{v_h}_{\partial}$,
+\begin{small}
+\begin{align*}
+z := \left( \sum_{K \in \mathcal{T}_h - \mathcal{T}_h^{\partial D}} \norm{\nabla v_h}_{L^2(K)^d}^2 \right)^{\frac{1}{2}} \\
+x := \left( \sum_{K \in \mathcal{T}_h^{\partial D}} \norm{\nabla v_h}_{L^2(K)^d}^2 \right)^{\frac{1}{2}}
+\end{align*}
+\end{small}
+ 
+we infer that
+\begin{small}
+\begin{align*}
+a_h(v_h,v_h) \geqslant z^2 + (x^2 - n_{\partial}(h)^{\frac{1}{2}} c_{\text{dt}} xy + \varpi_0 y^2)
+\end{align*}
+\end{small}
+
+\end{frame}
+
+\begin{frame}
+If we define $\beta := \frac{1}{2}n_{\partial}(h)^{\frac{1}{2}} c_{\text{dt}} \geqslant 0$, we can see that 
+\begin{small}
+\begin{align*}
+\frac{\varpi_0 - \beta^2}{1-\varpi_0}\leqslant \frac{\varpi_0}{1-\varpi_0} \leqslant 1
+\end{align*}
+\end{small}
+
+Thus, by the Quadratic inequality lemma
+\begin{small}
+\begin{align*}
+a_h(v_h,v_h) \geqslant \frac{\varpi_0 - \beta^2}{1-\varpi_0} (z^2 + x^2 + y^2) = \alpha(h) \norm{v_h}_{V_h}^2.
+\end{align*}
+\end{small}
+
+Since $\varpi_0 > \beta^2$, then $\alpha(h) >0$; and thus $a_h$ is coercive on $V_h$, with $\xi = 1$. Finally, well-posedness follows from the Lax-Milgram lemma. \qed
+\end{frame}
+
+\begin{frame}
+\begin{remark}[Choice of the penalty parameter]
+Ensuring the stability condition $\varpi_0 > \frac{1}{4} n_{\partial}(h) c_{\text{dt}}^2$ requires in practice to know a reasonable upper bound on the constant $c_{\text{dt}}$. The proof of the Discrete trace inequality shows that $c_{\text{dt}}$ scales like the polinomial of degree $k$. More precisely, the discrete trace inequality in simpleces shows that one can take 
+\begin{align*}
+c_{\text{dt}} := \left[ \frac{(k+1)(k+d)}{d} \right]^{\frac{1}{2}} \\
+h_F := \frac{\abs{K_F}}{\abs{F}}.
+\end{align*}
+\end{remark}
+\end{frame}
+
+\section{Error analysis}
+
+\subsection{Energy error estimate}
+
+\begin{frame}{Energy error estimate}
+
+In this section we derive an energy estimate. that is, we bound the error by using the coercitivity norm and the Quasi-optimal error estimate lemma. \par 
+
+We perform the error analysis under the assumption that the solution to \eqref{Problema puntual} is in $H^{1+r}(D)$ with $r>\frac{1}{2}$, i.e., we set 
+\begin{align*}
+V_s := H^{1+r}(D), \quad r>\frac{1}{2}. 
+\end{align*}
+
+Owning to the Lipschitz Domain theorem for the Poisson equation with Dirichlet boundary conditions, this assumption is valid for the problem at hand. 
+\end{frame}
+
+\begin{frame}
+Hence we know that the mapping $\eta \cdot \nabla v:\partial D \rightarrow \R$ is meaningful in $L^2(\partial D)$ for all $v\in V_s$. Observe that $V_S, V_h \subset H^1(D)$, and consider thus the space $V(h) := V_s + V_h$, equipped with the norm:
+\begin{align*}
+\norm{v}_{V(h)}^2 := \norm{v}_{V_h}^2 + \sum_{F\in\mathcal{F}_h^{\partial}}h_F \norm{\eta \cdot \nabla v}_{L^2(F)}^2, \quad \forall v\in V(h).
+\end{align*}
+
+Notice that, since $\norm{\cdot}_{V_h}$ is a norm, that immediately makes $\norm{\cdot}_{V(h)}$ also a norm.
+\end{frame}
+
+\begin{frame}
+\begin{remark}
+Notice that, for all $v \in V_s$:
+\begin{align*}
+\norm{v}_{V(h)}^2 = \norm{\nabla v}_{L^2(D)^d} + \sum_{F\in\mathcal{F}_h^{\partial}} \left( h_F^{-1} \norm{v}_{L^2(F)}^2 + h_F \norm{\eta \cdot \nabla v}_{L^2(F)}^2 \right).
+\end{align*}
+
+So it is clear that, for $K\in\mathcal{T}_h$, if we define
+\begin{align*}
+\norm{v}_{V(h), K}^2 := \norm{\nabla v}_{L^2(K)^d} + \sum_{F\in \mathcal{F}_K \cap \mathcal{F}_h^{\partial}} \left( h_F^{-1} \norm{v}_{L^2(F)}^2 + h_F \norm{\eta \cdot \nabla v}_{L^2(F)}^2 \right),
+\end{align*}
+then 
+\begin{align*}
+\norm{v}_{V(h)}^2 = \sum_{K\in\mathcal{T}_h} \norm{v}_{V(h), K}^2
+\end{align*}
+\end{remark}
+\end{frame}
+
+\begin{frame}
+\begin{lemma}[Sobolev-like inequality]
+For all $v_h\in V_h$ and all $h\in \mathcal{H}$, there exists a constant $c_{\#} \geqslant 0$ such that 
+\begin{align*}
+\norm{v_h}_{V(h)} \leqslant c_{\#} \norm{v_h}_{V_h}.
+\end{align*}
+\end{lemma}
+\textbf{Proof}: \par
+
+Let $h\in \mathcal{H}$, and $v_h\in V_h$. Observe that, by the discrete trace inequality for the normal derivative:
+\begin{small}
+\begin{align*}
+\sum_{F\in\mathcal{F}_h^{\partial}}h_F \norm{\eta \cdot \nabla v_h}_{L^2(F)}^2 &\leqslant 
+c_{\text{dt}}^2\sum_{F\in\mathcal{F}_h^{\partial}}\norm{\nabla v_h}_{L^2(K_F)^d}^2
+\leqslant
+c_{\text{dt}}^2 n_{\partial}(h) \sum_{K\in\mathcal{T}_h^{\partial D}}\norm{\nabla v_h}_{L^2(K)^d}^2 \\
+&\leqslant 
+c_{\text{dt}}^2 n_{\partial}(h) \sum_{K\in\mathcal{T}_h}\norm{ \nabla v_h}_{L^2(K)^d}^2 
+=
+c_{\text{dt}}^2 n_{\partial}(h)\norm{\nabla v_h}_{L^2(D)^d}^2
+\end{align*}
+\end{small}
+\end{frame}
+
+\begin{frame}
+Thus
+\begin{align*}
+\norm{v_h}_{V(h)} \leqslant \left( 1 + c_{\text{dt}}^2 n_{\partial}(h) \right)\norm{\nabla v_h}_{L^2(D)^d}^2 + \abs{v_h}_{\partial}^2.
+\end{align*}
+
+By the regularity of the mesh, $\exists C>0$ uniform w.r.t. $h$ such that $n_{\partial}(h) \leqslant C$. Therefore, by defining 
+\begin{align*}
+c_{\#}^2 := 1 + c_{\text{dt}}^2 C \geqslant 1,
+\end{align*}
+
+we arrive at our desired result. \qed
+\end{frame}
+
+\begin{frame}
+\begin{lemma}[Consistency/boundedness] The problem \eqref{Prob disc} has the consistency/boundedness property, i.e., there is $\omega_{\#} \geqslant 0$, uniform w.r.t. $u\in V_s$, s.t. for all $v_h \in V_h$ and all $h\in \mathcal{H}$,
+\begin{align*}
+\norm{\delta_h (v_h)}_{V_h^{*}} \leqslant \omega_{\#} \norm{u-v_h}_{V(h)}.
+\end{align*}
+\end{lemma}
+\end{frame}
+
+\begin{frame}
+\textbf{Proof}: \par 
+
+Choosing $u\in V_s$ as the solution to the puntual problem \eqref{Problema puntual}, and using the PDE one can see that, for $v_h,w_h \in V_h$:
+\begin{small}
+\begin{align*}
+l_h(w_h) &= \int_{D} (-\Delta u )w_h dD + \sum_{F\in\mathcal{F}_{h}^{\partial}} \varpi(h_F) \int_F g w_h d\sigma_F \\
+&= (\nabla u, \nabla w_h)_{L^2(D)^d} - (\eta \cdot \nabla u, w_h)_{L^2(\partial D)} + \sum_{F\in\mathcal{F}_{h}^{\partial}} \varpi(h_F) (u,w_h)_{L^2(F)}, \\
+\end{align*}
+\end{small}
+and 
+\begin{small}
+\begin{align*}
+a_h(v_h, w_h) = (\nabla v_h, \nabla w_h)_{L^2(D)^d} - (\eta \cdot \nabla v_h, w_h)_{L^2(\partial D)} + \sum_{F\in\mathcal{F}_{h}^{\partial}} \varpi(h_F) (v_h,w_h)_{L^2(F)}.
+\end{align*}
+\end{small}
+\end{frame}
+
+\begin{frame}
+Hence, by letting $\epsilon:= u-v_h \in V(h)$, we get
+\begin{small}
+\begin{align*}
+\langle \delta_h(v_h), w_h \rangle_{W_h^{*}, V_h} = \\
+(\nabla \epsilon, \nabla w_h)_{L^2(D)^d} + \sum_{F\in\mathcal{F}_{h}^{\partial}} \left[ \varpi(h_F) (\epsilon,w_h)_{L^2(F)} - (\eta \cdot \nabla \epsilon, w_h)_{L^2(F)} \right]
+\end{align*}
+\end{small}
+
+Thus, by the triangle inequality:
+\begin{small}
+\begin{align*}
+\abs{\langle \delta_h(v_h), w_h \rangle_{W_h^{*}, V_h}} \leqslant \\
+\abs{(\nabla \epsilon, \nabla w_h)_{L^2(D)^d}} + \sum_{F\in\mathcal{F}_{h}^{\partial}} \left[ \varpi(h_F) \abs{(\epsilon,w_h)_{L^2(F)}} + \abs{(\eta \cdot \nabla \epsilon, w_h)_{L^2(F)}} \right]
+\end{align*}
+\end{small}
+\end{frame}
+
+\begin{frame}
+By the equivalence of norms in $\R^n$, we know that
+\begin{small}
+\begin{align*}
+\norm{\mathbf{x}}_{l_1} \leqslant \sqrt{n}\norm{\mathbf{x}}_{l_2}, \quad \forall \mathbf{x} \in \R^n.
+\end{align*}
+\end{small}
+
+Therefore, by defining $C:=\sqrt{1+2 \text{card}\left(\mathcal{F}_{h}^{\partial}\right)}$, and remembering that $\varpi(h_F) = \frac{\varpi_0}{h_F}$ for all $F\in\mathcal{F}_{h}^{\partial}$, we have
+\begin{small}
+\begin{align*}
+\abs{\langle \delta_h(v_h), w_h \rangle_{W_h^{*}, V_h}}^2 \leqslant C^2\abs{(\nabla \epsilon, \nabla w_h)_{L^2(D)^d}}^2 \\ 
++ C^2 \sum_{F\in\mathcal{F}_{h}^{\partial}} \left[ \frac{\varpi_0^2}{h_F^2} \abs{(\epsilon,w_h)_{L^2(F)}}^2 + \abs{(\eta \cdot \nabla \epsilon, w_h)_{L^2(F)}}^2 \right].
+\end{align*}
+\end{small}
+\end{frame}
+
+\begin{frame}
+Whence, by the Cauchy-Schwarz inequality
+\begin{small}
+\begin{align*}
+\abs{\langle \delta_h(v_h), w_h \rangle_{W_h^{*}, V_h}}^2 \leqslant
+C^2\norm{\nabla \epsilon}_{L^2(D)^d}^2\norm{\nabla w_h}_{L^2(D)^d}^2 \\ 
++ C^2\sum_{F\in\mathcal{F}_{h}^{\partial}} \left( \frac{1}{h_F}\norm{w_h}_{L^2(F)}^2 \right) \left[ \frac{\varpi_0^2}{h_F} \norm{\epsilon}_{L^2(F)}^2 + h_F\norm{\eta \cdot \nabla \epsilon}_{L^2(F)}^2 \right].
+\end{align*}
+\end{small}
+
+and so
+\begin{small}
+\begin{align*}
+\abs{\langle \delta_h(v_h), w_h \rangle_{W_h^{*}, V_h}}^2 \leqslant
+C^2\norm{\nabla \epsilon}_{L^2(D)^d}^2\norm{\nabla w_h}_{L^2(D)^d}^2 \\ 
++ C^2\abs{w_h}_{\partial}^2 \left[ \varpi_0^2 \abs{\epsilon}_{\partial}^2 + \sum_{F\in\mathcal{F}_{h}^{\partial}} h_F\norm{\eta \cdot \nabla \epsilon}_{L^2(F)}^2 \right].
+\end{align*}
+\end{small}
+\end{frame}
+
+\begin{frame}
+Now, by the definition of the norm $\norm{\cdot}_{V_h}$, we see that $\norm{\nabla w_h}_{L^2(D)^d}^2, \abs{w_h}_{\partial}^2 \leqslant \norm{\nabla w_h}_{V_h}^2$ for all $w_h \in V_h$. Therefore
+\begin{small}
+\begin{align*}
+\abs{\langle \delta_h(v_h), w_h \rangle_{W_h^{*}, V_h}}^2 \leqslant \\
+C^2\norm{w_h}_{V_h}^2 \left[ \norm{\nabla \epsilon}_{L^2(D)^d}^2 + \varpi_0^2 \abs{\epsilon}_{\partial}^2 + \sum_{F\in\mathcal{F}_{h}^{\partial}} h_F\norm{\eta \cdot \nabla \epsilon}_{L^2(F)}^2 \right].
+\end{align*}
+\end{small}
+
+Let $\omega_{*}^2:=\max\{1,\varpi_0^2\}$, and $\omega_{\#}:= C\omega_{*}$. Then
+\begin{align*}
+\abs{\langle \delta_h(v_h), w_h \rangle_{W_h^{*}, V_h}} \leqslant \omega_{\#}\norm{w_h}_{V_h} \norm{\epsilon}_{V(h)}.
+\end{align*}
+\end{frame}
+
+\begin{frame}
+Finally, the consistency error:
+\begin{align*}
+\norm{\delta_h(v_h)}_{V^{*}_h} = \sup_{w_h\in V_h} \frac{\abs{\langle \delta_h(v_h), w_h \rangle_{W_h^{*}, V_h}}}{\norm{w_h}_{V_h}} \leqslant \omega_{\#} \norm{\epsilon}_{V(h)}.
+\end{align*}
+\qed
+\end{frame}
+
+\begin{frame}
+\begin{theorem}[Convergence]
+Let $u$ be the solution to \eqref{Problema puntual}. If $u_h$ solves \eqref{Prob disc} with penalty parameter $\varpi_0>\frac{1}{4}n_{\partial}(h)c_{\text{dt}}^2$, then:
+\begin{itemize}
+	\item[(i)] There is $c$ s.t. the following quasi-optimal error estimate holds true for all $h \in \mathcal{H}$:
+	\begin{align*}
+	\norm{u - u_h}_{V(h)} \leqslant c \inf_{v_h\in V_h} \norm{u-v_h}_{V(h)}.
+	\end{align*}
+	\item[(ii)] Letting $t:=\min\{k,r\}$, we have that there is $\alpha$
+	\begin{align*}
+	\norm{u-u_h}_{v(h)} \leqslant \alpha h^{t} \abs{u}_{H^{1+t}(D)}.  
+	\end{align*}
+\end{itemize}
+\end{theorem}
+\end{frame}
+
+\begin{frame}
+\textbf{Proof (i)}: \par
+
+By the Sobolev-like inequality lemma and since $\varpi_0>\frac{1}{4}n_{\partial}(h)c_{\text{dt}}^2$, then \eqref{Prob disc} is stable, and we've already proven that it also has the consistency/boundedness property. Therefore, by the Quasi-optimal error estimate lemma, there is There is $c$ s.t. 
+	\begin{align*}
+	\norm{u - u_h}_{V(h)} \leqslant c \inf_{v_h\in V_h} \norm{u-v_h}_{V(h)}.
+	\end{align*}
+holds.
+\end{frame}
+
+\begin{frame}
+\textbf{Proof (ii)}: Let $h\in \mathcal{H}$, $K\in\mathcal{T}_h$ and $F\in\mathcal{F}_K$. Observe that, by letting $t:=\min\{k,r\}$, then $t\leqslant k$. Hence $2(1+t)>1$, and since $k,r>\frac{1}{2}$, then $1+t\in(\frac{1}{2},k]\subset (\frac{1}{2},k+1] \subset [0,k+1]$. Therefore, with $u\in H^{1+t}(D)$, by the local approximation theorem, $\exists c_{\text{la}} \geqslant 0$ such that
+
+\begin{small}
+\begin{align*}
+\abs{u - \mathcal{I}_{h}^{\text{av}}(u)}_{H^1\left( K \right)} \leqslant c_{\text{la}} h_{K}^{t} \abs{u}_{H^{1+t}\left( \check{\mathcal{T}}_K\right)};
+\end{align*}
+\end{small}
+
+and, by the approximation on faces theorem, there are $c_{\text{fa}} \geqslant 0$ and $c_{g} \geqslant 0$ such that
+\begin{small}
+\begin{align*}
+\norm{u - \mathcal{I}_{h}^{\text{av}}(u)}_{L^p(F)} \leqslant c_{\text{fa}} h_{K}^{t+\frac{1}{2}} \abs{u}_{H^{1+t}(\check{\mathcal{T}}_K)},
+\end{align*}
+\end{small}
+
+and
+\begin{small}
+\begin{align*}
+\norm{\nabla \left[ u - \mathcal{I}_{h}^{\text{av}}(u) \right]}_{L^p(F)^d} \leqslant c_{g} h_{K}^{t-\frac{1}{2}} \abs{u}_{H^{1+t}(\check{\mathcal{T}}_K)}.
+\end{align*}
+\end{small}
+\end{frame}
+
+\begin{frame}
+Observe that:
+\begin{small}
+\begin{align*}
+\norm{u - \mathcal{I}_{h}^{\text{av}}(u)}^2_{V(h),K} = \abs{u - \mathcal{I}_{h}^{\text{av}}(u)}_{H^1\left( K \right)} \\ 
++ \sum_{F\in \mathcal{F}_K \cap \mathcal{F}_h^{\partial}} \left( h_F^{-1} \norm{u - \mathcal{I}_{h}^{\text{av}}(u)}_{L^2(F)}^2 + h_F \norm{\eta \cdot \nabla \left[ u - \mathcal{I}_{h}^{\text{av}}(u) \right]}_{L^2(F)}^2 \right) \\
+\leqslant \abs{u - \mathcal{I}_{h}^{\text{av}}(u)}_{H^1\left( K \right)} \\ 
++ \sum_{F\in \mathcal{F}_K \cap \mathcal{F}_h^{\partial}} \left( h_F^{-1} \norm{u - \mathcal{I}_{h}^{\text{av}}(u)}_{L^2(F)}^2 + h_F \norm{\nabla \left[ u - \mathcal{I}_{h}^{\text{av}}(u) \right]}_{L^2(F)^d}^2 \right)
+\end{align*}
+\end{small}
+\end{frame}
+
+\begin{frame}
+Whence, by the estimates previously shown:
+\begin{small}
+\begin{align*}
+\norm{u - \mathcal{I}_{h}^{\text{av}}(u)}^2_{V(h),K} \leqslant h_{K}^{2t}\left[ c_{\text{la}}^2 + \sum_{F\in \mathcal{F}_K \cap \mathcal{F}_h^{\partial}} \left(c_{\text{fa}}^2  + c_{g}^2 \right) \right]\abs{u}_{H^{1+t}(\check{\mathcal{T}}_K)}^2.
+\end{align*}
+\end{small}
+Thus:
+
+\begin{small}
+\begin{align*}
+\norm{u - \mathcal{I}_{h}^{\text{av}}(u)}^2_{V(h),K} \leqslant c_{\text{int}}^2 h_{K}^{2t}\abs{u}_{H^{1+t}(\check{\mathcal{T}}_K)}^2;
+\end{align*}
+\end{small}
+
+and then
+\begin{small}
+\begin{align*}
+\norm{u - \mathcal{I}_{h}^{\text{av}}(u)}^2_{V(h)} = \sum_{K \in \mathcal{T}_h}\norm{u - \mathcal{I}_{h}^{\text{av}}(u)}^2_{V(h),K} \leqslant c_{\text{int}}^2 \sum_{K \in \mathcal{T}_h} h_{K}^{2t}\abs{u}_{H^{1+t}(\check{\mathcal{T}}_K)}^2
+\end{align*}
+\end{small}
+\end{frame}
+
+\begin{frame}
+By the definition of the seminorm of the broken sobolev space:
+\begin{small}
+\begin{align*}
+\norm{u - \mathcal{I}_{h}^{\text{av}}(u)}^2_{V(h)} &= \sum_{K \in \mathcal{T}_h}\norm{u - \mathcal{I}_{h}^{\text{av}}(u)}^2_{V(h),K} \leqslant c_{\text{int}}^2 \sum_{K \in \mathcal{T}_h} h_{K}^{2t} \sum_{K' \in \check{\mathcal{T}}_K} \abs{u}_{H^{1+t}(K')}^2 \\ 
+&= c_{\text{int}}^2 \sum_{K \in \mathcal{T}_h} h_{K}^{2t} \text{card}(\check{\mathcal{T}}_K) \abs{u}_{H^{1+t}(K)}^2.
+\end{align*}
+\end{small}
+
+But by the regularity of the mesh, there is a constant $C>0$ uniform w.r.t. $h$ such that
+\begin{small}
+\begin{align*}
+C^2 \geqslant \max_{K \in \mathcal{T}_h} \text{card}(\check{\mathcal{T}}_K).
+\end{align*}
+\end{small}
+
+Getting hence 
+\begin{small}
+\begin{align*}
+\norm{u - \mathcal{I}_{h}^{\text{av}}(u)}^2_{V(h)} \leqslant c_{\text{int}}^2 C^2 h^{2t} \sum_{K \in \mathcal{T}_h} \abs{u}_{H^{1+t}(K)}^2 = c_{\text{int}}^2 C^2 h^{2t}\abs{u}_{H^{1+t}(D)}^2.
+\end{align*}
+\end{small}
+\end{frame}
+
+\begin{frame}
+Therefore, by part \textbf{(i)}, since $\mathcal{I}_{h}^{\text{av}}(u)\in V_h$:
+\begin{small}
+\begin{align*}
+\norm{u - u_h}_{V(h)} \leqslant c \inf_{v_h\in V_h} \norm{u-v_h}_{V(h)} \leqslant c \norm{u - \mathcal{I}_{h}^{\text{av}}(u)}_{V(h)} \leqslant \alpha h^{t} \abs{u}_{H^{1+t}(D)}.
+\end{align*}
+\end{small}
+\qed
+\end{frame}
+
+\subsection{$L^2$-norm estimate}
+\begin{frame}{$L^2$-norm estimate}
+We derive an improved error estimate of the form $\norm{u-u_h}_{L^2(D)} \leqslant c h^{\gamma} l_D^{1-\gamma}\norm{u-u_h}_{V(h)}$ for some real number $\gamma >0$, where $l_D$ is a lenght scale associated with $D$, e.g., $l_D:=\text{diam}(D)$. We invoke a \textit{duality argument}; we consider the adjoint solution $\zeta_r \in V:= H_0^1(D)$ for all $r\in L^2(D)$ such that
+\begin{align*}
+a(v, \zeta_r) = (v,r)_{L^2(D)}, \quad \forall v\in V,
+\end{align*}
+i.e., $\zeta_r$ solves \eqref{Problema puntual}, with $\gamma^g(\zeta_r)=0$.
+\end{frame}
+
+\begin{frame}
+\begin{theorem}[$L^2$ estimate]
+Let $u$ solve \eqref{Problema puntual} and let $u_h$ solve \eqref{Prob disc}. Assume that the elliptic regularity index satisfies $s\in (\frac{1}{2},1]$, i.e., the $s\in (0,1]$ such that there exist a constant $c_{\text{smo}}$ with the property that 
+\begin{align*}
+\norm{\zeta_r}_{H^{1+s}(D)} \leqslant c_{\text{smo}} l_D^2 \norm{r}_{L^2(D)}, \quad \forall r\in L^2(D).
+\end{align*} 
+
+Then, there is $c$ s.t. for all $h\in \mathcal{H}$,
+\begin{align}\label{l2 estimate}
+\norm{u-u_h}_{L^2(D)} \leqslant c h^{\frac{1}{2}} l_D^{\frac{1}{2}}\norm{u-u_h}_{V(h)}.
+\end{align}
+\end{theorem}
+\end{frame}
+
+\begin{frame}
+The estimate \eqref{l2 estimate} is suboptimal by a factor of $h^{s-\frac{1}{2}}$. This shortcoming can be avoided by symmetrizing $a_h$ and $l_h$ consistently. More precisely, we define:
+\begin{footnotesize}
+\begin{align*}
+a_h^{\text{sym}}(v_h,w_h):= a(v_h,w_h) - \int_{\partial D} (\eta \cdot v_h)w_h d\sigma - \int_{\partial D} (\eta \cdot w_h)v_h  d\sigma + \sum_{F\in\mathcal{F}_h^{\partial}} \frac{\varpi_0}{h_F} \int_{F} v_h w_h d\sigma_F, \\
+l_h^{\text{sym}}(w_h):= l(w_h) - \int_{\partial D} (\eta \cdot w_h)g  d\sigma + \sum_{F\in\mathcal{F}_h^{\partial}} \frac{\varpi_0}{h_F} \int_{F} g w_h d\sigma_F.
+\end{align*}
+\end{footnotesize}
+
+Consider the following discrete problem:
+\begin{align}\label{prob sym}
+\begin{cases}
+\text{Find } u_h \in V_h \text{ such that} \\
+a_h^{\text{sym}}(u_h,w_h) = l_h^{\text{sym}}(w_h), \quad w_h \in V_h.
+\end{cases}
+\end{align}
+Adapting the proofs previously seen, one can show that \eqref{prob sym} is well-posed if one chooses the stabilization parameter $\varpi_0 > n_{\partial}(h)c_{\text{dt}}^2$, and with this, consistency/boundedness and convergence follows analogously.
+\end{frame}
+
+\begin{frame}
+\begin{theorem}[$L^2$ estimate]
+Let $u$ solve \eqref{Problema puntual} and let $u_h$ solve \eqref{prob sym}. Assume $\varpi_0 > n_{\partial}(h)c_{\text{dt}}^2$ and that the elliptic regularity index satisfies $s\in (\frac{1}{2},1]$. Then, there is $c$ s.t. for all $h\in \mathcal{H}$,
+\begin{align}\label{l2 estimate}
+\norm{u-u_h}_{L^2(D)} \leqslant c h^{s} l_D^{1-s}\norm{u-u_h}_{V(h)}.
+\end{align}
+\end{theorem}
+\end{frame}
+
+\begin{frame}
+\textbf{THANK YOU FOR YOU ATTENTION.}
+\end{frame}
+\end{document}
